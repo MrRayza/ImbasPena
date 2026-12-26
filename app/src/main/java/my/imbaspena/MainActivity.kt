@@ -1,6 +1,8 @@
 package my.imbaspena
 import android.app.AlertDialog
 import android.content.*
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Bundle
 import android.widget.*
 import androidx.activity.ComponentActivity
@@ -56,14 +58,24 @@ class MainActivity : ComponentActivity() {
         root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
         val empty = TextView(this).apply { text = "📄\n\nTiada dokumen\nTekan Imbas untuk bermula"; gravity = android.view.Gravity.CENTER; textSize = 18f; setTextColor(0xFF8FA396.toInt()) }
         root.addView(empty, LinearLayout.LayoutParams(-1, 0, 1f)); list.emptyView = empty
-        val bar = LinearLayout(this).apply { setPadding(dp(4), dp(4), dp(4), dp(4)) }
-        fun button(t: String, f: () -> Unit) = bar.addView(btn(t, f), LinearLayout.LayoutParams(0, dp(64), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
-        button("📷 Imbas") { startScan() }
-        button("📄 Import") { pick.launch(arrayOf("application/pdf")) }
-        button("➕ Gabung") { merge() }
-        root.addView(bar)
         list.setOnItemClickListener { _, _, i, _ -> menu(files[i]) }
-        setContentView(root)
+        val screen = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; fitsSystemWindows = true; setBackgroundColor(0xFF0B0F0C.toInt()) }
+        root.fitsSystemWindows = false
+        val tools = tools()
+        val body = FrameLayout(this).apply { addView(root); addView(tools) }
+        screen.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+        val nav = LinearLayout(this).apply { setBackgroundColor(CARD) }
+        fun tab(t: String, f: () -> Unit) = nav.addView(TextView(this).apply { text = t; gravity = android.view.Gravity.CENTER; setTextColor(-1); setPadding(0, dp(10), 0, dp(10)); setOnClickListener { f() } }, LinearLayout.LayoutParams(0, -2, 1f))
+        fun showTools(on: Boolean) {
+            tools.visibility = if (on) 0 else 8; root.visibility = if (on) 8 else 0
+            for (n in listOf(0, 2)) (nav.getChildAt(n) as TextView).setTextColor(if ((n == 2) == on) GREEN else -1)
+        }
+        tab("📁\nFail") { showTools(false) }
+        tab("📷\nImbas") { startScan() }
+        tab("🧰\nAlat") { showTools(true) }
+        screen.addView(nav)
+        showTools(false)
+        setContentView(screen)
     }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putString("s", saving?.path) }
     override fun onResume() { super.onResume(); refresh() }
@@ -89,9 +101,94 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun startScan() {
+    private fun choose(f: (File) -> Unit) {
+        val all = filesDir.listFiles { x -> x.extension == "pdf" }!!.sortedByDescending { it.lastModified() }
+        if (all.isEmpty()) toast("Imbas atau import dokumen dahulu")
+        else AlertDialog.Builder(this).setTitle("Pilih dokumen")
+            .setItems(all.map { it.nameWithoutExtension }.toTypedArray()) { _, i -> f(all[i]) }.show()
+    }
+    private fun fill(f: File, type: Boolean = false) =
+        startActivity(Intent(this, FillActivity::class.java).putExtra("f", f.path).putExtra("taip", type))
+
+    private val images = registerForActivityResult(OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) thread {
+            runCatching { imagesToPdf(uris, newFile("Imej")) }
+            runOnUiThread { refresh(); toast("Disimpan dalam Fail") }
+        }
+    }
+
+    private fun tools(): android.view.View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(8), dp(8), dp(24)) }
+        fun section(title: String, vararg items: Triple<String, String, () -> Unit>) {
+            box.addView(TextView(this).apply { text = title; textSize = 22f; setTextColor(-1); typeface = android.graphics.Typeface.DEFAULT_BOLD; setPadding(dp(8), dp(16), 0, dp(8)) })
+            items.toList().chunked(4).forEach { four ->
+                val row = LinearLayout(this)
+                four.forEach { (icon, name, act) ->
+                    val cell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER_HORIZONTAL; setOnClickListener { act() } }
+                    cell.addView(TextView(this).apply { text = icon; textSize = 24f; gravity = android.view.Gravity.CENTER
+                        background = android.graphics.drawable.GradientDrawable().apply { shape = 1; setColor(0xFF163325.toInt()) } }, dp(60), dp(60))
+                    cell.addView(TextView(this).apply { text = name; textSize = 13f; setTextColor(-1); gravity = android.view.Gravity.CENTER; setPadding(0, dp(6), 0, dp(10)) })
+                    row.addView(cell, LinearLayout.LayoutParams(0, -2, 1f))
+                }
+                repeat(4 - four.size) { row.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 1f)) }
+                box.addView(row)
+            }
+        }
+        section("Imbas",
+            Triple("📷", "Dokumen", { startScan() }),
+            Triple("🪪", "Kad ID", { startScan(2) }),
+            Triple("🔤", "Ekstrak Teks", { choose { ocr(it) } }))
+        section("Import",
+            Triple("🖼️", "Import Imej", { images.launch(arrayOf("image/*")) }),
+            Triple("📥", "Import PDF", { pick.launch(arrayOf("application/pdf")) }))
+        section("Tukar",
+            Triple("📝", "Ke Word (teks)", { choose { toWord(it) } }),
+            Triple("🏞️", "PDF ke Imej", { choose { toImages(it, false) } }),
+            Triple("📜", "Imej Panjang", { choose { toImages(it, true) } }))
+        section("Sunting",
+            Triple("⌨️", "Isi (Taip)", { choose { fill(it, true) } }),
+            Triple("✍️", "Isi (Tulis)", { choose { fill(it) } }),
+            Triple("✒️", "Tandatangan", { choose { fill(it) } }),
+            Triple("💧", "Tera Air", { choose { f -> ask("Teks tera air") { watermark(f, newFile("TeraAir"), it); refresh(); toast("Disimpan dalam Fail") } } }),
+            Triple("🗂️", "Susun Halaman", { choose { pages(it, newFile("Susun")) { refresh() } } }),
+            Triple("➕", "Gabung", { merge() }),
+            Triple("🔒", "Kata Laluan", { choose { shareLocked(it) } }))
+        return ScrollView(this).apply { addView(box) }
+    }
+
+    private fun toImages(f: File, long: Boolean) {
+        runCatching {
+            val pics = open(f).use { r -> (0 until r.pageCount).map { r.bitmap(it) } }
+            val out = if (!long) pics else listOf(Bitmap.createBitmap(pics.maxOf { it.width }, pics.sumOf { it.height }, Bitmap.Config.RGB_565).also { b ->
+                val c = Canvas(b); c.drawColor(-1); var y = 0f
+                pics.forEach { c.drawBitmap(it, 0f, y, null); y += it.height }
+            })
+            shareFiles(out.mapIndexed { i, b -> File(cacheDir, "${f.nameWithoutExtension}_${i + 1}.jpg").also { j ->
+                j.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 90, it) } } }, "image/jpeg")
+        }.onFailure { toast("Gagal: dokumen mungkin terlalu panjang") }
+    }
+
+    private fun toWord(f: File) {
+        toast("Menukar…")
+        thread {
+            runCatching {
+                val out = File(cacheDir, f.nameWithoutExtension + ".docx")
+                docx(readText(f), out)
+                runOnUiThread { shareFiles(listOf(out), "application/vnd.openxmlformats-officedocument.wordprocessingml.document") }
+            }.onFailure { runOnUiThread { toast("Gagal menukar") } }
+        }
+    }
+
+    private fun readText(f: File): String {
+        val client = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        return open(f).use { r -> (0 until r.pageCount).joinToString("\n\n") {
+            Tasks.await(client.process(InputImage.fromBitmap(r.bitmap(it), 0))).text
+        } }
+    }
+
+    private fun startScan(limit: Int = 50) {
         val o = GmsDocumentScannerOptions.Builder()
-            .setGalleryImportAllowed(true).setPageLimit(50)
+            .setGalleryImportAllowed(true).setPageLimit(limit)
             .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_PDF)
             .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL).build()
         GmsDocumentScanning.getClient(o).getStartScanIntent(this)

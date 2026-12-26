@@ -21,6 +21,7 @@ class DrawView(c: Context) : View(c) {
     var size = 3f
     var changed = false
     var stamp: Bitmap? = null
+    var stampW = 0f
     private val m = Matrix()
     private var cur: Stroke? = null
     private var fx = 0f; private var fy = 0f
@@ -48,8 +49,9 @@ class DrawView(c: Context) : View(c) {
         val sig = stamp
         if (sig != null) {
             if (e.actionMasked == MotionEvent.ACTION_DOWN) {
-                val w = (page?.width ?: 0) * .3f
-                val r = RectF(p[0] - w / 2, p[1] - w * .1875f, p[0] + w / 2, p[1] + w * .1875f)
+                val w = if (stampW > 0) stampW else (page?.width ?: 0) * .3f
+                val h = w * sig.height / sig.width
+                val r = RectF(p[0] - w / 2, p[1] - h / 2, p[0] + w / 2, p[1] + h / 2)
                 strokes.add(Stroke(Path(), Paint(Paint.FILTER_BITMAP_FLAG), sig, r)); changed = true; invalidate()
             } else if (e.actionMasked == MotionEvent.ACTION_UP) stamp = null
             return true
@@ -97,8 +99,35 @@ class FillActivity : ComponentActivity() {
         button("◀") { if (i > 0) { i--; show() } }
         button("▶") { if (i < pdf.pageCount - 1) { i++; show() } }
         button("Undur") { view.strokes.removeLastOrNull(); view.invalidate() }
-        button("Warna") { view.color = when (view.color) { Color.BLUE -> Color.BLACK; Color.BLACK -> Color.RED; else -> Color.BLUE }
-            label.setTextColor(view.color) }
+        val names = arrayOf("Hitam", "Biru", "Merah", "Hijau")
+        val inks = intArrayOf(Color.BLACK, Color.BLUE, Color.RED, 0xFF00893E.toInt())
+        button("") {}
+        val pen = bar.getChildAt(bar.childCount - 1) as Button
+        fun showPen(k: Int) { view.color = inks[k]; view.stamp = null; pen.text = "● Pen ${names[k]}"; pen.setTextColor(Color.WHITE); pen.background = round(inks[k]) }
+        pen.setOnClickListener {
+            val items = Array<CharSequence>(4) { android.text.SpannableString("⬤  " + names[it]).apply {
+                setSpan(android.text.style.ForegroundColorSpan(inks[it]), 0, 1, 0) } }
+            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Warna pen").setItems(items) { _, k -> showPen(k) }.show()
+        }
+        showPen(1)
+        fun typeText() {
+            val e = EditText(this).apply { hint = "Taip jawapan" }
+            fun place(div: Int) {
+                val t = e.text.toString()
+                if (t.isBlank()) return
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = view.color; textSize = 64f }
+                val b = Bitmap.createBitmap(p.measureText(t).toInt() + 8, 84, Bitmap.Config.ARGB_8888)
+                Canvas(b).drawText(t, 4f, 64f, p)
+                view.stampW = b.width * (view.page!!.width / div.toFloat()) / 64f
+                view.stamp = b
+                Toast.makeText(this, "Ketik tempat untuk letak teks", Toast.LENGTH_SHORT).show()
+            }
+            AlertDialog.Builder(this).setTitle("Isi guna papan kekunci").setView(e)
+                .setPositiveButton("Sederhana") { _, _ -> place(50) }
+                .setNeutralButton("Kecil") { _, _ -> place(70) }
+                .setNegativeButton("Besar") { _, _ -> place(34) }.show()
+        }
+        button("⌨️ Taip") { typeText() }
         button("Tebal") { view.size = if (view.size >= 6f) 1.5f else view.size * 2 }
         button("Simpan") {
             export(listOf(file), File(filesDir, "Diisi_${System.currentTimeMillis()}.pdf")) { n, c ->
@@ -116,13 +145,13 @@ class FillActivity : ComponentActivity() {
                 val b = Bitmap.createBitmap(800, 300, Bitmap.Config.ARGB_8888)
                 val c = Canvas(b); pad.strokes.forEach { it.draw(c) }
                 sigFile.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                view.stamp = b
+                view.stampW = 0f; view.stamp = b
                 Toast.makeText(this, "Ketik tempat tandatangan", Toast.LENGTH_SHORT).show()
             }.show()
         }
         button("✒️ Sign") {
             if (!sigFile.exists()) newSig() else {
-                view.stamp = BitmapFactory.decodeFile(sigFile.path)
+                view.stampW = 0f; view.stamp = BitmapFactory.decodeFile(sigFile.path)
                 Toast.makeText(this, "Ketik tempat tandatangan (tekan lama untuk lukis baharu)", Toast.LENGTH_SHORT).show()
             }
         }
@@ -133,6 +162,7 @@ class FillActivity : ComponentActivity() {
         root.addView(HorizontalScrollView(this).apply { addView(bar) })
         setContentView(root)
         show()
+        if (intent.getBooleanExtra("taip", false)) typeText()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (!view.changed) finish() else AlertDialog.Builder(this@FillActivity)
