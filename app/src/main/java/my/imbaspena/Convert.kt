@@ -44,12 +44,10 @@ fun docx(text: String, out: File) = ZipOutputStream(out.outputStream()).use { z 
 }
 
 /** Depan dan belakang pada satu halaman A4, mengikut saiz sebenar kad (85.6 x 54 mm). */
-fun idPage(front: File, back: File, out: File) {
+fun idPage(front: Bitmap, back: Bitmap, out: File) {
     val doc = PdfDocument()
     val page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create())
-    listOf(front, back).forEachIndexed { n, f ->
-        var b = open(f).use { it.bitmap(0) }
-        if (b.height > b.width) b = Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(90f) }, true)
+    listOf(front, back).forEachIndexed { n, b ->
         // saiz tepat kad ID-1 dengan bucu bulat 3.18 mm
         val dst = RectF(176f, 180f + n * 200, 419f, 333f + n * 200)
         val ratio = dst.width() / dst.height()

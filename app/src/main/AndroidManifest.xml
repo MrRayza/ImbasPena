@@ -1,9 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <uses-permission android:name="android.permission.CAMERA"/>
  <application android:label="ImbasPena" android:icon="@mipmap/ic_launcher" android:theme="@style/App">
   <activity android:name=".MainActivity" android:exported="true">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>
   <activity android:name=".FillActivity" android:configChanges="orientation|screenSize"/>
+  <activity android:name=".IdActivity" android:screenOrientation="portrait"/>
   <provider android:name="androidx.core.content.FileProvider" android:authorities="my.imbaspena.files" android:exported="false" android:grantUriPermissions="true">
    <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/paths"/>
   </provider>

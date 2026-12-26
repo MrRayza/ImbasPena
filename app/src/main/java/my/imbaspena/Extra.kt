@@ -17,7 +17,7 @@ import java.io.File
 val GREEN = Color.parseColor("#00E676")
 val CARD = Color.parseColor("#17201A")
 fun Context.dp(n: Int) = (n * resources.displayMetrics.density).toInt()
-fun Context.round(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(24).toFloat() }
+fun Context.round(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(14).toFloat() }
 fun Context.btn(t: String, f: () -> Unit) = Button(this).apply {
     text = t; isAllCaps = false; setTextColor(Color.BLACK); typeface = Typeface.DEFAULT_BOLD; background = round(GREEN); setOnClickListener { f() }
 }

@@ -73,8 +73,7 @@ class MainActivity : ComponentActivity() {
         tab("📁\nFail") { showTools(false) }
         tab("📷\nImbas") { startScan() }
         tab("🧰\nAlat") { showTools(true) }
-        nav.background = round(CARD)
-        screen.addView(nav, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(12), dp(4), dp(12), dp(8)) })
+        screen.addView(nav)
         showTools(false)
         setContentView(screen)
     }
@@ -92,7 +91,7 @@ class MainActivity : ComponentActivity() {
                 val c = this@MainActivity
                 val row = LinearLayout(c).apply { background = c.round(CARD); setPadding(dp(10), dp(10), dp(10), dp(10)) }
                 val thumb = runCatching { open(files[i]).use { it.bitmap(0) } }.getOrNull()
-                row.addView(ImageView(c).apply { setImageBitmap(thumb); scaleType = ImageView.ScaleType.CENTER_CROP; background = c.round(-1); clipToOutline = true }, dp(56), dp(72))
+                row.addView(ImageView(c).apply { setImageBitmap(thumb) }, dp(56), dp(72))
                 row.addView(TextView(c).apply {
                     text = files[i].nameWithoutExtension + "\n" + android.text.format.DateFormat.format("dd/MM/yyyy HH:mm", files[i].lastModified())
                     textSize = 16f; setTextColor(-1); setPadding(dp(12), dp(8), 0, 0)
@@ -137,7 +136,7 @@ class MainActivity : ComponentActivity() {
         }
         section("Imbas",
             Triple("📷", "Dokumen", { startScan() }),
-            Triple("🪪", "Kad ID", { scanIdFront() }),
+            Triple("🪪", "Kad ID", { startActivity(Intent(this, IdActivity::class.java)) }),
             Triple("🔤", "Ekstrak Teks", { choose { ocr(it) } }))
         section("Import",
             Triple("🖼️", "Import Imej", { images.launch(arrayOf("image/*")) }),
@@ -185,38 +184,6 @@ class MainActivity : ComponentActivity() {
         return open(f).use { r -> (0 until r.pageCount).joinToString("\n\n") {
             Tasks.await(client.process(InputImage.fromBitmap(r.bitmap(it), 0))).text
         } }
-    }
-
-    private val idFront get() = File(cacheDir, "id_depan.pdf")
-
-    private val frontScan = registerForActivityResult(StartIntentSenderForResult()) { r ->
-        GmsDocumentScanningResult.fromActivityResultIntent(r.data)?.pdf?.let { pdf ->
-            contentResolver.openInputStream(pdf.uri)?.use { i -> idFront.outputStream().use { i.copyTo(it) } }
-            askBack()
-        }
-    }
-    private val backScan = registerForActivityResult(StartIntentSenderForResult()) { r ->
-        val pdf = GmsDocumentScanningResult.fromActivityResultIntent(r.data)?.pdf
-        if (pdf == null) askBack() else runCatching {
-            val back = File(cacheDir, "id_belakang.pdf")
-            contentResolver.openInputStream(pdf.uri)!!.use { i -> back.outputStream().use { i.copyTo(it) } }
-            idPage(idFront, back, newFile("KadID"))
-            idFront.delete(); back.delete()
-            refresh(); toast("Kad ID depan dan belakang disimpan dalam Fail")
-        }.onFailure { toast("Gagal: ${it.message}") }
-    }
-
-    private fun scanIdFront() {
-        toast("Imbas bahagian DEPAN kad")
-        startScan(1, frontScan)
-    }
-
-    private fun askBack() {
-        AlertDialog.Builder(this).setTitle("Bahagian belakang")
-            .setMessage("Bahagian depan sudah diimbas. Terbalikkan kad, kemudian imbas bahagian belakang.")
-            .setCancelable(false)
-            .setPositiveButton("Imbas belakang") { _, _ -> startScan(1, backScan) }
-            .setNegativeButton("Batal") { _, _ -> idFront.delete() }.show()
     }
 
     private fun startScan(limit: Int = 50, target: androidx.activity.result.ActivityResultLauncher<IntentSenderRequest> = scan) {
