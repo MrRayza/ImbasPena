@@ -42,3 +42,20 @@ fun docx(text: String, out: File) = ZipOutputStream(out.outputStream()).use { z 
     val body = text.lines().joinToString("") { "<w:p><w:r><w:t xml:space=\"preserve\">" + android.text.TextUtils.htmlEncode(it) + "</w:t></w:r></w:p>" }
     add("word/document.xml", """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>""" + body + "</w:body></w:document>")
 }
+
+/** Depan dan belakang pada satu halaman A4, mengikut saiz sebenar kad (85.6 x 54 mm). */
+fun idPage(front: File, back: File, out: File) {
+    val doc = PdfDocument()
+    val page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create())
+    listOf(front, back).forEachIndexed { n, f ->
+        var b = open(f).use { it.bitmap(0) }
+        if (b.height > b.width) b = Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(90f) }, true)
+        val k = minOf(243f / b.width, 153f / b.height)
+        val w = b.width * k; val h = b.height * k
+        val x = (595 - w) / 2; val y = 180f + n * 200
+        page.canvas.drawBitmap(b, null, RectF(x, y, x + w, y + h), Paint(Paint.FILTER_BITMAP_FLAG))
+    }
+    doc.finishPage(page)
+    out.outputStream().use { doc.writeTo(it) }
+    doc.close()
+}

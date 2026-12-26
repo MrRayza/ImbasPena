@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
         }
         section("Imbas",
             Triple("📷", "Dokumen", { startScan() }),
-            Triple("🪪", "Kad ID", { startScan(2) }),
+            Triple("🪪", "Kad ID", { scanIdFront() }),
             Triple("🔤", "Ekstrak Teks", { choose { ocr(it) } }))
         section("Import",
             Triple("🖼️", "Import Imej", { images.launch(arrayOf("image/*")) }),
@@ -186,13 +186,45 @@ class MainActivity : ComponentActivity() {
         } }
     }
 
-    private fun startScan(limit: Int = 50) {
+    private val idFront get() = File(cacheDir, "id_depan.pdf")
+
+    private val frontScan = registerForActivityResult(StartIntentSenderForResult()) { r ->
+        GmsDocumentScanningResult.fromActivityResultIntent(r.data)?.pdf?.let { pdf ->
+            contentResolver.openInputStream(pdf.uri)?.use { i -> idFront.outputStream().use { i.copyTo(it) } }
+            askBack()
+        }
+    }
+    private val backScan = registerForActivityResult(StartIntentSenderForResult()) { r ->
+        val pdf = GmsDocumentScanningResult.fromActivityResultIntent(r.data)?.pdf
+        if (pdf == null) askBack() else runCatching {
+            val back = File(cacheDir, "id_belakang.pdf")
+            contentResolver.openInputStream(pdf.uri)!!.use { i -> back.outputStream().use { i.copyTo(it) } }
+            idPage(idFront, back, newFile("KadID"))
+            idFront.delete(); back.delete()
+            refresh(); toast("Kad ID depan dan belakang disimpan dalam Fail")
+        }.onFailure { toast("Gagal: ${it.message}") }
+    }
+
+    private fun scanIdFront() {
+        toast("Imbas bahagian DEPAN kad")
+        startScan(1, frontScan)
+    }
+
+    private fun askBack() {
+        AlertDialog.Builder(this).setTitle("Bahagian belakang")
+            .setMessage("Bahagian depan sudah diimbas. Terbalikkan kad, kemudian imbas bahagian belakang.")
+            .setCancelable(false)
+            .setPositiveButton("Imbas belakang") { _, _ -> startScan(1, backScan) }
+            .setNegativeButton("Batal") { _, _ -> idFront.delete() }.show()
+    }
+
+    private fun startScan(limit: Int = 50, target: androidx.activity.result.ActivityResultLauncher<IntentSenderRequest> = scan) {
         val o = GmsDocumentScannerOptions.Builder()
             .setGalleryImportAllowed(true).setPageLimit(limit)
             .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_PDF)
             .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL).build()
         GmsDocumentScanning.getClient(o).getStartScanIntent(this)
-            .addOnSuccessListener { scan.launch(IntentSenderRequest.Builder(it).build()) }
+            .addOnSuccessListener { target.launch(IntentSenderRequest.Builder(it).build()) }
             .addOnFailureListener { toast("Pengimbas gagal: ${it.message}") }
     }
 
