@@ -41,18 +41,21 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         saving = s?.getString("s")?.let { File(it) }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; fitsSystemWindows = true; setBackgroundColor(0xFFF2F4F8.toInt()) }
-        root.addView(TextView(this).apply { text = "ImbasPena"; textSize = 24f; setTextColor(-1); setBackgroundColor(BLUE); setPadding(dp(16), dp(16), dp(16), dp(16)) })
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; fitsSystemWindows = true; setBackgroundColor(0xFF0B0F0C.toInt()) }
+        root.addView(TextView(this).apply { text = "ImbasPena"; textSize = 28f; setTextColor(GREEN); typeface = android.graphics.Typeface.DEFAULT_BOLD; setPadding(dp(16), dp(20), dp(16), 0) })
+        root.addView(TextView(this).apply { text = "Imbas • Tulis • Kongsi"; setTextColor(0xFF8FA396.toInt()); setPadding(dp(16), 0, dp(16), dp(12)) })
         root.addView(EditText(this).apply {
-            hint = "🔍 Cari dokumen"; setSingleLine()
+            hint = "🔍 Cari dokumen"; setSingleLine(); setTextColor(-1); setHintTextColor(0xFF8FA396.toInt()); background = round(CARD); setPadding(dp(16), dp(12), dp(16), dp(12))
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { query = s.toString(); refresh() }
                 override fun afterTextChanged(s: android.text.Editable?) {}
             })
-        })
+        }, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(12), 0, dp(12), dp(12)) })
         list = ListView(this).apply { divider = android.graphics.drawable.ColorDrawable(0); dividerHeight = dp(8); setPadding(dp(8), 0, dp(8), 0) }
         root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
+        val empty = TextView(this).apply { text = "📄\n\nTiada dokumen\nTekan Imbas untuk bermula"; gravity = android.view.Gravity.CENTER; textSize = 18f; setTextColor(0xFF8FA396.toInt()) }
+        root.addView(empty, LinearLayout.LayoutParams(-1, 0, 1f)); list.emptyView = empty
         val bar = LinearLayout(this).apply { setPadding(dp(4), dp(4), dp(4), dp(4)) }
         fun button(t: String, f: () -> Unit) = bar.addView(btn(t, f), LinearLayout.LayoutParams(0, dp(64), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
         button("📷 Imbas") { startScan() }
@@ -74,12 +77,12 @@ class MainActivity : ComponentActivity() {
             override fun getItemId(i: Int) = i.toLong()
             override fun getView(i: Int, v: android.view.View?, p: android.view.ViewGroup): android.view.View {
                 val c = this@MainActivity
-                val row = LinearLayout(c).apply { background = c.round(-1); setPadding(dp(10), dp(10), dp(10), dp(10)) }
+                val row = LinearLayout(c).apply { background = c.round(CARD); setPadding(dp(10), dp(10), dp(10), dp(10)) }
                 val thumb = runCatching { open(files[i]).use { it.bitmap(0) } }.getOrNull()
                 row.addView(ImageView(c).apply { setImageBitmap(thumb) }, dp(56), dp(72))
                 row.addView(TextView(c).apply {
                     text = files[i].nameWithoutExtension + "\n" + android.text.format.DateFormat.format("dd/MM/yyyy HH:mm", files[i].lastModified())
-                    textSize = 16f; setTextColor(0xFF222222.toInt()); setPadding(dp(12), dp(8), 0, 0)
+                    textSize = 16f; setTextColor(-1); setPadding(dp(12), dp(8), 0, 0)
                 })
                 return row
             }

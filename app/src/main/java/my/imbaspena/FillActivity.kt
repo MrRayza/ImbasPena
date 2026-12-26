@@ -93,7 +93,7 @@ class FillActivity : ComponentActivity() {
         }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; fitsSystemWindows = true }
         val bar = LinearLayout(this)
-        fun button(t: String, f: () -> Unit) = bar.addView(Button(this).apply { text = t; setOnClickListener { f() } })
+        fun button(t: String, f: () -> Unit) = bar.addView(btn(t, f), LinearLayout.LayoutParams(-2, dp(52)).apply { setMargins(dp(4), dp(6), dp(4), dp(6)) })
         button("◀") { if (i > 0) { i--; show() } }
         button("▶") { if (i < pdf.pageCount - 1) { i++; show() } }
         button("Undur") { view.strokes.removeLastOrNull(); view.invalidate() }
@@ -127,6 +127,7 @@ class FillActivity : ComponentActivity() {
             }
         }
         bar.getChildAt(bar.childCount - 1).setOnLongClickListener { newSig(); true }
+        label.setBackgroundColor(-1); label.setTextColor(Color.BLACK); label.setPadding(dp(12), dp(8), dp(12), dp(8))
         root.addView(label)
         root.addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(HorizontalScrollView(this).apply { addView(bar) })

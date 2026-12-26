@@ -14,11 +14,12 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.encryption.*
 import java.io.File
 
-val BLUE = Color.parseColor("#1565C0")
+val GREEN = Color.parseColor("#00E676")
+val CARD = Color.parseColor("#17201A")
 fun Context.dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 fun Context.round(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(14).toFloat() }
 fun Context.btn(t: String, f: () -> Unit) = Button(this).apply {
-    text = t; isAllCaps = false; setTextColor(Color.WHITE); background = round(BLUE); setOnClickListener { f() }
+    text = t; isAllCaps = false; setTextColor(Color.BLACK); typeface = Typeface.DEFAULT_BOLD; background = round(GREEN); setOnClickListener { f() }
 }
 
 fun Context.ask(title: String, secret: Boolean = false, f: (String) -> Unit) {
