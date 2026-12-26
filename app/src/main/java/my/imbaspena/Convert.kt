@@ -50,10 +50,18 @@ fun idPage(front: File, back: File, out: File) {
     listOf(front, back).forEachIndexed { n, f ->
         var b = open(f).use { it.bitmap(0) }
         if (b.height > b.width) b = Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(90f) }, true)
-        val k = minOf(243f / b.width, 153f / b.height)
-        val w = b.width * k; val h = b.height * k
-        val x = (595 - w) / 2; val y = 180f + n * 200
-        page.canvas.drawBitmap(b, null, RectF(x, y, x + w, y + h), Paint(Paint.FILTER_BITMAP_FLAG))
+        // saiz tepat kad ID-1 dengan bucu bulat 3.18 mm
+        val dst = RectF(176f, 180f + n * 200, 419f, 333f + n * 200)
+        val ratio = dst.width() / dst.height()
+        val cw = minOf(b.width, (b.height * ratio).toInt())
+        val ch = minOf(b.height, (b.width / ratio).toInt())
+        val src = Rect((b.width - cw) / 2, (b.height - ch) / 2, (b.width + cw) / 2, (b.height + ch) / 2)
+        val clip = Path().apply { addRoundRect(dst, 9f, 9f, Path.Direction.CW) }
+        page.canvas.save()
+        page.canvas.clipPath(clip)
+        page.canvas.drawBitmap(b, src, dst, Paint(Paint.FILTER_BITMAP_FLAG))
+        page.canvas.restore()
+        page.canvas.drawPath(clip, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = .5f; color = Color.GRAY })
     }
     doc.finishPage(page)
     out.outputStream().use { doc.writeTo(it) }

@@ -73,7 +73,8 @@ class MainActivity : ComponentActivity() {
         tab("📁\nFail") { showTools(false) }
         tab("📷\nImbas") { startScan() }
         tab("🧰\nAlat") { showTools(true) }
-        screen.addView(nav)
+        nav.background = round(CARD)
+        screen.addView(nav, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(12), dp(4), dp(12), dp(8)) })
         showTools(false)
         setContentView(screen)
     }
@@ -91,7 +92,7 @@ class MainActivity : ComponentActivity() {
                 val c = this@MainActivity
                 val row = LinearLayout(c).apply { background = c.round(CARD); setPadding(dp(10), dp(10), dp(10), dp(10)) }
                 val thumb = runCatching { open(files[i]).use { it.bitmap(0) } }.getOrNull()
-                row.addView(ImageView(c).apply { setImageBitmap(thumb) }, dp(56), dp(72))
+                row.addView(ImageView(c).apply { setImageBitmap(thumb); scaleType = ImageView.ScaleType.CENTER_CROP; background = c.round(-1); clipToOutline = true }, dp(56), dp(72))
                 row.addView(TextView(c).apply {
                     text = files[i].nameWithoutExtension + "\n" + android.text.format.DateFormat.format("dd/MM/yyyy HH:mm", files[i].lastModified())
                     textSize = 16f; setTextColor(-1); setPadding(dp(12), dp(8), 0, 0)
