@@ -9,7 +9,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import java.io.File
 
-class Stroke(val path: Path, val paint: Paint)
+class Stroke(val path: Path, val paint: Paint, val img: Bitmap? = null, val at: RectF? = null) {
+    fun draw(c: Canvas) { if (img != null && at != null) c.drawBitmap(img, null, at, paint) else c.drawPath(path, paint) }
+}
 
 class DrawView(c: Context) : View(c) {
     var page: Bitmap? = null
@@ -18,6 +20,7 @@ class DrawView(c: Context) : View(c) {
     var color = Color.BLUE
     var size = 3f
     var changed = false
+    var stamp: Bitmap? = null
     private val m = Matrix()
     private var cur: Stroke? = null
     private var fx = 0f; private var fy = 0f
@@ -36,12 +39,21 @@ class DrawView(c: Context) : View(c) {
     override fun onDraw(c: Canvas) {
         c.concat(m)
         page?.let { c.drawBitmap(it, 0f, 0f, null) }
-        strokes.forEach { c.drawPath(it.path, it.paint) }
+        strokes.forEach { it.draw(c) }
     }
     override fun onTouchEvent(e: MotionEvent): Boolean {
         zoom.onTouchEvent(e)
         val inv = Matrix().also { m.invert(it) }
         val p = floatArrayOf(e.x, e.y); inv.mapPoints(p)
+        val sig = stamp
+        if (sig != null) {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+                val w = (page?.width ?: 0) * .3f
+                val r = RectF(p[0] - w / 2, p[1] - w * .1875f, p[0] + w / 2, p[1] + w * .1875f)
+                strokes.add(Stroke(Path(), Paint(Paint.FILTER_BITMAP_FLAG), sig, r)); changed = true; invalidate()
+            } else if (e.actionMasked == MotionEvent.ACTION_UP) stamp = null
+            return true
+        }
         if (e.pointerCount > 1) {
             // dua jari: zum dan gerak; batalkan garisan tidak sengaja
             cur?.let { strokes.remove(it) }; cur = null
@@ -90,11 +102,31 @@ class FillActivity : ComponentActivity() {
         button("Tebal") { view.size = if (view.size >= 6f) 1.5f else view.size * 2 }
         button("Simpan") {
             export(listOf(file), File(filesDir, "Diisi_${System.currentTimeMillis()}.pdf")) { n, c ->
-                all[n]?.forEach { c.drawPath(it.path, it.paint) }
+                all[n]?.forEach { it.draw(c) }
             }
             view.changed = false
             Toast.makeText(this, "Disimpan sebagai salinan baharu", Toast.LENGTH_SHORT).show()
         }
+        val sigFile = File(filesDir, "tandatangan.png")
+        fun newSig() {
+            val pad = DrawView(this).apply { size = 8f; color = Color.BLACK
+                page = Bitmap.createBitmap(800, 300, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) } }
+            val wrap = FrameLayout(this).apply { addView(pad, FrameLayout.LayoutParams(-1, dp(180))) }
+            AlertDialog.Builder(this).setTitle("Lukis tandatangan").setView(wrap).setPositiveButton("Guna") { _, _ ->
+                val b = Bitmap.createBitmap(800, 300, Bitmap.Config.ARGB_8888)
+                val c = Canvas(b); pad.strokes.forEach { it.draw(c) }
+                sigFile.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                view.stamp = b
+                Toast.makeText(this, "Ketik tempat tandatangan", Toast.LENGTH_SHORT).show()
+            }.show()
+        }
+        button("✒️ Sign") {
+            if (!sigFile.exists()) newSig() else {
+                view.stamp = BitmapFactory.decodeFile(sigFile.path)
+                Toast.makeText(this, "Ketik tempat tandatangan (tekan lama untuk lukis baharu)", Toast.LENGTH_SHORT).show()
+            }
+        }
+        bar.getChildAt(bar.childCount - 1).setOnLongClickListener { newSig(); true }
         root.addView(label)
         root.addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(HorizontalScrollView(this).apply { addView(bar) })

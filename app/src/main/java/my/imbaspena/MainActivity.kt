@@ -41,21 +41,49 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         saving = s?.getString("s")?.let { File(it) }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; fitsSystemWindows = true }
-        fun button(t: String, f: () -> Unit) = root.addView(Button(this).apply { text = t; setOnClickListener { f() } })
-        button("📷 Imbas dokumen") { startScan() }
-        button("📄 Import PDF") { pick.launch(arrayOf("application/pdf")) }
-        button("➕ Gabung PDF") { merge() }
-        list = ListView(this); root.addView(list)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; fitsSystemWindows = true; setBackgroundColor(0xFFF2F4F8.toInt()) }
+        root.addView(TextView(this).apply { text = "ImbasPena"; textSize = 24f; setTextColor(-1); setBackgroundColor(BLUE); setPadding(dp(16), dp(16), dp(16), dp(16)) })
+        root.addView(EditText(this).apply {
+            hint = "🔍 Cari dokumen"; setSingleLine()
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { query = s.toString(); refresh() }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+        })
+        list = ListView(this).apply { divider = android.graphics.drawable.ColorDrawable(0); dividerHeight = dp(8); setPadding(dp(8), 0, dp(8), 0) }
+        root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
+        val bar = LinearLayout(this).apply { setPadding(dp(4), dp(4), dp(4), dp(4)) }
+        fun button(t: String, f: () -> Unit) = bar.addView(btn(t, f), LinearLayout.LayoutParams(0, dp(64), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+        button("📷 Imbas") { startScan() }
+        button("📄 Import") { pick.launch(arrayOf("application/pdf")) }
+        button("➕ Gabung") { merge() }
+        root.addView(bar)
         list.setOnItemClickListener { _, _, i, _ -> menu(files[i]) }
         setContentView(root)
     }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putString("s", saving?.path) }
     override fun onResume() { super.onResume(); refresh() }
 
+    private var query = ""
     private fun refresh() {
-        files = filesDir.listFiles { f -> f.extension == "pdf" }!!.sortedByDescending { it.lastModified() }
-        list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, files.map { it.name })
+        files = filesDir.listFiles { f -> f.extension == "pdf" && f.name.contains(query, true) }!!.sortedByDescending { it.lastModified() }
+        list.adapter = object : BaseAdapter() {
+            override fun getCount() = files.size
+            override fun getItem(i: Int) = files[i]
+            override fun getItemId(i: Int) = i.toLong()
+            override fun getView(i: Int, v: android.view.View?, p: android.view.ViewGroup): android.view.View {
+                val c = this@MainActivity
+                val row = LinearLayout(c).apply { background = c.round(-1); setPadding(dp(10), dp(10), dp(10), dp(10)) }
+                val thumb = runCatching { open(files[i]).use { it.bitmap(0) } }.getOrNull()
+                row.addView(ImageView(c).apply { setImageBitmap(thumb) }, dp(56), dp(72))
+                row.addView(TextView(c).apply {
+                    text = files[i].nameWithoutExtension + "\n" + android.text.format.DateFormat.format("dd/MM/yyyy HH:mm", files[i].lastModified())
+                    textSize = 16f; setTextColor(0xFF222222.toInt()); setPadding(dp(12), dp(8), 0, 0)
+                })
+                return row
+            }
+        }
     }
 
     private fun startScan() {
@@ -69,7 +97,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun menu(f: File) {
-        val items = arrayOf("✍️ Buka / tulis", "OCR (salin teks)", "Kongsi", "Simpan ke telefon", "Tukar nama", "Padam")
+        val items = arrayOf("✍️ Buka / tulis", "OCR (salin teks)", "Kongsi", "Simpan ke telefon", "Tukar nama", "Padam", "Susun / putar / pisah halaman", "Tera air", "Kongsi dengan kata laluan")
         AlertDialog.Builder(this).setTitle(f.name).setItems(items) { _, i ->
             when (i) {
                 0 -> startActivity(Intent(this, FillActivity::class.java).putExtra("f", f.path))
@@ -79,6 +107,9 @@ class MainActivity : ComponentActivity() {
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Kongsi"))
                 3 -> { saving = f; save.launch(f.name) }
                 4 -> rename(f)
+                6 -> pages(f, newFile("Susun")) { refresh() }
+                7 -> ask("Teks tera air") { watermark(f, newFile("TeraAir"), it); refresh() }
+                8 -> shareLocked(f)
                 5 -> AlertDialog.Builder(this).setMessage("Padam ${f.name}?")
                     .setPositiveButton("Padam") { _, _ -> f.delete(); refresh() }
                     .setNegativeButton("Batal", null).show()
